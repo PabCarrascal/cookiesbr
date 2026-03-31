@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cookie Battle Royale - Reconquista</title>
+    <style>
+        :root { --primary: #f39c12; --danger: #e74c3c; --dark: #2c3e50; }
+        body { font-family: 'Arial', sans-serif; background: #1a1a1a; color: white; margin: 0; display: flex; flex-direction: column; align-items: center; }
+        
+        .game-header { background: var(--dark); width: 100%; padding: 20px; text-align: center; border-bottom: 3px solid var(--primary); }
+        
+        .main-layout { display: grid; grid-template-columns: 300px 1fr 300px; gap: 20px; width: 95%; max-width: 1200px; margin-top: 20px; }
+
+        .panel { background: #2d2d2d; padding: 20px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+
+        #factory-area { text-align: center; position: relative; overflow: hidden; }
+        .cookie-big { font-size: 80px; cursor: pointer; transition: transform 0.1s; user-select: none; }
+        .cookie-big:active { transform: scale(0.9); }
+
+        .smog-overlay { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.7); filter: blur(15px); display: none; 
+            z-index: 10; pointer-events: none;
+        }
+
+        .shop-item { background: #3d3d3d; margin: 10px 0; padding: 10px; border-radius: 5px; display: flex; justify-content: space-between; align-items: center; }
+        .shop-item button { background: var(--primary); border: none; padding: 5px 10px; color: white; border-radius: 3px; cursor: pointer; }
+        .shop-item button:disabled { background: #7f8c8d; }
+
+        #log { font-size: 0.9rem; max-height: 200px; overflow-y: auto; background: #111; padding: 10px; border-radius: 5px; }
+        .log-entry { margin-bottom: 5px; border-left: 3px solid var(--primary); padding-left: 5px; }
+        .log-danger { border-left-color: var(--danger); }
+
+        footer { margin-top: 40px; padding: 20px; color: #555; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+
+<div class="game-header">
+    <h1>RECONQUISTA COOKIE BATTLE 2026</h1>
+    <div>Tus Galletas: <strong id="cookie-balance">0</strong></div>
+</div>
+
+<div class="main-layout">
+    <div class="panel">
+        <h3>Tienda de Objetos</h3>
+        <div class="shop-item">
+            <span>Bomba Humo (500)</span>
+            <button onclick="buyItem('smoke')">Comprar</button>
+        </div>
+        <div class="shop-item">
+            <span>Máscara Ninja (1k)</span>
+            <button onclick="buyItem('ninja')">Comprar</button>
+        </div>
+        <div class="shop-item">
+            <span>Detective (1.5k)</span>
+            <button onclick="buyItem('detective')">Comprar</button>
+        </div>
+    </div>
+
+    <div class="panel" id="factory-area">
+        <div class="smog-overlay" id="smog"></div>
+        <h3>Tu Fábrica</h3>
+        <div class="cookie-big" onclick="bake()">🍪</div>
+        <p>Haz clic para producir galletas</p>
+        <hr>
+        <h4>Acciones de Ataque</h4>
+        <button id="btn-attack" onclick="launchAttack()" style="width: 100%; padding: 10px; background: var(--danger); color: white; border: none; font-weight: bold; cursor: pointer;">
+            LANZAR ATAQUE (Usa Inventario)
+        </button>
+    </div>
+
+    <div class="panel">
+        <h3>Registro de Actividad</h3>
+        <div id="log">
+            <div class="log-entry">Bienvenido al torneo semanal.</div>
+        </div>
+        <div style="margin-top: 20px;">
+            <strong>Inventario:</strong>
+            <ul id="inventory-list" style="font-size: 0.8rem;">
+                <li>Humo: <span id="inv-smoke">0</span></li>
+                <li>Ninja: <span id="inv-ninja">0</span></li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<footer>2026 Reconquista Dev Team</footer>
+
+<script>
+    let state = {
+        cookies: 0,
+        inventory: { smoke: 0, ninja: 0 },
+        lastAttacker: null,
+        isNinjaAttack: false
+    };
+
+    function updateUI() {
+        document.getElementById('cookie-balance').innerText = Math.floor(state.cookies);
+        document.getElementById('inv-smoke').innerText = state.inventory.smoke;
+        document.getElementById('inv-ninja').innerText = state.inventory.ninja;
+        
+        // Habilitar/deshabilitar botones tienda
+        const buttons = document.querySelectorAll('.shop-item button');
+        buttons[0].disabled = state.cookies < 500;
+        buttons[1].disabled = state.cookies < 1000;
+        buttons[2].disabled = state.cookies < 1500;
+    }
+
+    function bake() {
+        state.cookies++;
+        updateUI();
+    }
+
+    function buyItem(item) {
+        if (item === 'smoke' && state.cookies >= 500) {
+            state.cookies -= 500;
+            state.inventory.smoke++;
+        } else if (item === 'ninja' && state.cookies >= 1000) {
+            state.cookies -= 1000;
+            state.inventory.ninja++;
+        } else if (item === 'detective' && state.cookies >= 1500) {
+            state.cookies -= 1500;
+            revealAttacker();
+        }
+        updateUI();
+        addLog(`Has comprado: ${item.toUpperCase()}`);
+    }
+
+    function launchAttack() {
+        if (state.inventory.smoke > 0) {
+            state.inventory.smoke--;
+            let anonymous = false;
+            if (state.inventory.ninja > 0) {
+                state.inventory.ninja--;
+                anonymous = true;
+            }
+            
+            addLog(`🚀 Has lanzado un ataque ${anonymous ? '(Modo Ninja)' : ''}`);
+            // En un entorno real, aquí enviaríamos un WebSocket al servidor
+            // Simulamos recibir nuestro propio ataque para ver el efecto:
+            receiveAttack(anonymous ? "Anónimo" : "Jugador_Demo");
+            updateUI();
+        } else {
+            alert("No tienes Bombas de Humo en tu inventario.");
+        }
+    }
+
+    function receiveAttack(from) {
+        const smog = document.getElementById('smog');
+        smog.style.display = 'block';
+        addLog(`⚠️ ¡ATAQUE RECIBIDO de ${from}!`, true);
+        
+        state.lastAttacker = from;
+        state.isNinjaAttack = (from === "Anónimo");
+
+        setTimeout(() => {
+            smog.style.display = 'none';
+        }, 5000);
+    }
+
+    function revealAttacker() {
+        if (state.isNinjaAttack) {
+            // Lógica simple de probabilidad 50%
+            if (Math.random() > 0.5) {
+                addLog(`🔍 ¡Detective con éxito! El atacante era: Jugador_Misterioso_99`);
+            } else {
+                addLog(`🔍 El Detective no encontró pruebas del Ninja.`);
+            }
+        } else if (state.lastAttacker) {
+            addLog(`🔍 Ya sabías que era ${state.lastAttacker}. Detective malgastado.`);
+        } else {
+            addLog(`🔍 No hay ataques recientes que investigar.`);
+        }
+    }
+
+    function addLog(msg, isDanger = false) {
+        const log = document.getElementById('log');
+        const entry = document.createElement('div');
+        entry.className = `log-entry ${isDanger ? 'log-danger' : ''}`;
+        entry.innerText = `[${new Date().toLocaleTimeString()}] ${msg}`;
+        log.prepend(entry);
+    }
+
+    // Intervalo de actualización
+    setInterval(updateUI, 500);
+</script>
+</body>
+</html>
